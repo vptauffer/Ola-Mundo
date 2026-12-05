@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formiga de Langton</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a science toy, exact and calm
+   IDEA an engineering grid sheet whose squares are lit and unlit by a walking ant
+   PICTURE the live infinite grid on canvas, the ant drawn as a sprite, filling the stage
+   COLOUR white paper, cobalt lit squares and title strip, red ant; night #0a0d18
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT laptop: cobalt strip, grid stage left, control column right; phone: strip, stage, transport, details */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8ecfa);--mute:light-dark(#4a5068,#9aa3c2);--zone:light-dark(#eef2ff,#10152a);--edge:light-dark(#cfd7f5,#28315a);--line:light-dark(#e1e7fb,#141a30);--lit:light-dark(#1240e0,#5b7cff);--ant:light-dark(#e6261f,#ff5a4c);--strip:#1240e0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+.strip{background:var(--strip);color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 24px;padding:14px max(16px,2.4vw)}
+h1{font:600 clamp(28px,3.2vw,40px)/1.05 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+.count{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.count span{font-size:15px;opacity:.85}
+.count b{font:600 clamp(28px,3.2vw,40px)/1.05 'Space Grotesk',system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr)}
+.stage{position:relative;overflow:hidden;touch-action:none;cursor:grab;background:var(--bg)}
+.stage.drag{cursor:grabbing}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tools{position:absolute;top:12px;right:12px;display:grid;gap:6px}
+.tools button,.ic{width:44px;height:44px;padding:0;display:grid;place-items:center}
+.hint{position:absolute;left:12px;bottom:12px;margin:0;max-width:calc(100% - 24px);font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--edge);border-radius:6px;padding:4px 8px;pointer-events:none}
+.panel{background:var(--zone);border-left:1px solid var(--edge);overflow:auto;padding:16px;display:grid;gap:14px;align-content:start}
+.box{background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
+h2{font:600 18px/1.2 'Space Grotesk',system-ui,sans-serif;margin:0}
+button{font:500 15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--lit)}
+button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--lit) 50%,transparent);outline-offset:2px}
+button svg{width:22px;height:22px;fill:currentColor;flex:none}
+.primary{background:var(--strip);border-color:var(--strip);color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
+.primary:hover{background:#0d33bd}
+.transport{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+.lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;font-weight:500;color:var(--mute)}
+output{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;background:transparent;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--lit) var(--p),var(--edge) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--lit);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--lit)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--edge)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--lit)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--lit);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--lit)}
+.chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.chips button{padding:0 2px;font-size:14px;font-variant-numeric:tabular-nums}
+[aria-pressed=true]:not(.primary){background:var(--strip);border-color:var(--strip);color:#fff}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.go{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+.go input{font:16px Inter,system-ui,sans-serif;min-height:44px;width:100%;padding:0 10px;border:1px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:0}
+.stats dt{font-size:13px;color:var(--mute)}
+.stats dd{margin:0;font:600 22px/1.2 'Space Grotesk',system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar,.bl{display:grid;grid-template-columns:42.5fr 32.5fr 25fr}
+.bar{position:relative;height:12px;margin-top:6px;border-radius:6px;background:var(--zone)}
+.bar i:nth-child(1){background:color-mix(in srgb,var(--lit) 16%,var(--bg));border-radius:6px 0 0 6px}
+.bar i:nth-child(2){background:color-mix(in srgb,var(--lit) 45%,var(--bg))}
+.bar i:nth-child(3){background:var(--lit);border-radius:0 6px 6px 0}
+#mk{position:absolute;top:-6px;width:4px;height:24px;border-radius:2px;background:var(--ant);border:1px solid var(--bg);left:-2px}
+.bl span{font-size:13px;color:var(--mute);padding-right:6px;line-height:1.3}
+.bl span.on{color:var(--ink);font-weight:600}
+.bl small{display:block;font-size:13px;font-weight:400;color:var(--mute);font-variant-numeric:tabular-nums}
+.note{margin:0;font-size:14px;line-height:1.45;color:var(--mute)}
+.rule{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center}
+.rule p{margin:0;font-size:15px;line-height:1.4}
+.rs{width:104px;height:44px;display:block}
+.rs .off{fill:var(--bg);stroke:var(--edge);stroke-width:2}
+.rs .on{fill:var(--lit)}
+.rs .a{fill:var(--ant);stroke:var(--bg);stroke-width:2;paint-order:stroke}
+.rs .w{fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.ck input{width:20px;height:20px;accent-color:var(--strip);margin:0}
+.keys{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:14px;color:var(--mute)}
+kbd{font:500 13px Inter,system-ui,sans-serif;color:var(--ink);border:1px solid var(--edge);border-bottom-width:2px;border-radius:4px;padding:0 6px;background:var(--bg);white-space:nowrap}
+#probe{position:absolute;width:0;height:0;overflow:hidden}
+@media(max-width:900px){html,body{height:auto}body{min-height:100%}.app{display:block}.stage{height:min(60svh,560px);min-height:300px}.panel{border-left:0;border-top:1px solid var(--edge);grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.panel{grid-template-columns:minmax(0,1fr);padding:12px}.stage{height:52svh}.strip{padding-block:10px}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <h1>Formiga de Langton</h1>
+  <div class="count" aria-live="off"><span>Passo</span><b id="n">0</b></div>
+</header>
+<main class="app">
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Plano quadriculado infinito com a formiga"></canvas>
+    <div class="tools">
+      <button id="zin" title="Aproximar (+)" aria-label="Aproximar"><svg viewBox="0 0 24 24"><path d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg></button>
+      <button id="zout" title="Afastar (−)" aria-label="Afastar"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
+      <button id="zfit" title="Enquadrar tudo (F)" aria-label="Enquadrar tudo"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM20 14v6h-6v-2h4v-4zM4 14h2v4h4v2H4z"/></svg></button>
+      <button id="zant" title="Centralizar na formiga" aria-label="Centralizar na formiga"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg></button>
+    </div>
+    <p class="hint">Arraste para mover, role ou pince para aproximar</p>
+  </div>
+  <aside class="panel">
+    <section class="box">
+      <h2>Tempo</h2>
+      <div class="transport">
+        <button class="ic" id="bk" title="Voltar um passo (←)" aria-label="Voltar um passo"><svg viewBox="0 0 24 24"><path d="M18 5v14L9 12zM5 5h3v14H5z"/></svg></button>
+        <button class="primary" id="play" aria-pressed="true"><svg viewBox="0 0 24 24" id="pi"></svg><span id="pt">Pausar</span></button>
+        <button class="ic" id="fw" title="Avançar um passo (→)" aria-label="Avançar um passo"><svg viewBox="0 0 24 24"><path d="M6 5v14l9-7zM16 5h3v14h-3z"/></svg></button>
+      </div>
+      <div class="lab"><label for="spd">Velocidade</label><output id="sv" for="spd">100 passos/s</output></div>
+      <input type="range" id="spd" min="0" max="1000" step="1">
+      <div class="chips" id="chips">
+        <button data-s="1" aria-pressed="false">1</button><button data-s="10" aria-pressed="false">10</button><button data-s="100" aria-pressed="false">100</button><button data-s="1000" aria-pressed="false">1.000</button><button data-s="10000" aria-pressed="false">10.000</button>
+      </div>
+      <div class="lab" id="dl">Sentido do tempo</div>
+      <div class="seg" role="group" aria-labelledby="dl">
+        <button id="dF" aria-pressed="true">Para frente</button><button id="dB" aria-pressed="false">Para trás</button>
+      </div>
+      <label class="lab" for="goto">Ir direto para o passo</label>
+      <div class="go">
+        <input id="goto" type="number" min="0" max="5000000" step="1" value="11000" inputmode="numeric">
+        <button id="go">Ir</button><button id="rst">Reiniciar</button>
+      </div>
+    </section>
+    <section class="box">
+      <h2>Agora</h2>
+      <dl class="stats">
+        <div><dt>Quadrados acesos</dt><dd id="lit">0</dd></div>
+        <div><dt>Posição (x; y)</dt><dd id="pos">0; 0</dd></div>
+        <div><dt>Direção</dt><dd id="dir">Norte ↑</dd></div>
+        <div><dt>Área explorada</dt><dd id="area">1 × 1</dd></div>
+      </dl>
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><b id="mk"></b></div>
+      <div class="bl">
+        <span id="f0">Simplicidade<small>0 a 500</small></span>
+        <span id="f1">Caos<small>500 a 10.000</small></span>
+        <span id="f2">Estrada<small>10.000+</small></span>
+      </div>
+      <p class="note" id="ph"></p>
+    </section>
+    <section class="box">
+      <h2>As duas regras</h2>
+      <p class="note">O plano começa todo apagado e a formiga, olhando para o norte. A cada passo ela olha o quadrado onde está:</p>
+      <div class="rule">
+        <svg class="rs" viewBox="0 0 104 44" aria-hidden="true"><rect class="off" x="1" y="1" width="42" height="42" rx="3"/><path class="a" d="M22 12l8 18H14z"/><path class="w" d="M47 22h10M53 18l4 4-4 4"/><rect class="on" x="61" y="1" width="42" height="42" rx="3"/><path class="a" d="M91 22l-18 8V14z"/></svg>
+        <p><b>Apagado:</b> vira 90° à direita, acende o quadrado e anda para a próxima casa.</p>
+      </div>
+      <div class="rule">
+        <svg class="rs" viewBox="0 0 104 44" aria-hidden="true"><rect class="on" x="1" y="1" width="42" height="42" rx="3"/><path class="a" d="M22 12l8 18H14z"/><path class="w" d="M47 22h10M53 18l4 4-4 4"/><rect class="off" x="61" y="1" width="42" height="42" rx="3"/><path class="a" d="M73 22l18-8v16z"/></svg>
+        <p><b>Aceso:</b> vira 90° à esquerda, apaga o quadrado e anda para a próxima casa.</p>
+      </div>
+      <p class="note">As regras podem ser desfeitas uma a uma, por isso o tempo também corre para trás: cada estado tem exatamente um estado anterior.</p>
+    </section>
+    <section class="box">
+      <h2>Visualização</h2>
+      <label class="ck"><input type="checkbox" id="fit" checked>Enquadrar automaticamente</label>
+      <label class="ck"><input type="checkbox" id="grd" checked>Mostrar a grade</label>
+      <ul class="keys">
+        <li><kbd>Espaço</kbd> iniciar ou pausar</li>
+        <li><kbd>F</kbd> enquadrar tudo</li>
+        <li><kbd>→</kbd> avançar um passo</li>
+        <li><kbd>←</kbd> voltar um passo</li>
+        <li><kbd>+</kbd> <kbd>−</kbd> zoom</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+<span id="probe" aria-hidden="true"></span>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const DX=[0,1,0,-1],DY=[-1,0,1,0],DIRN=['Norte ↑','Leste →','Sul ↓','Oeste ←'];
+const MAXS=50000,MAXGO=5000000,CS=64;
+const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
+const PH=['Simplicidade: nas primeiras centenas de passos a formiga desenha figuras pequenas, muitas vezes simétricas.','Caos: uma mancha irregular cresce sem padrão aparente. Nada nela anuncia o que vem a seguir.','Ordem: a formiga entrou num ciclo de 104 passos que se repete para sempre e constrói uma estrada na diagonal.'];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>n.toLocaleString('pt-BR');
+
+let chunks=new Map(),dirty=new Set(),cur=null,curK=NaN;
+let x=0,y=0,dir=0,steps=0,lit=0,minX=0,maxX=0,minY=0,maxY=0,bst=[[0,0,0,0,0]];
+let running=false,speed=100,rev=false,acc=0,anim=null;
+let camX=.5,camY=.5,scale=26,autoFit=true,showGrid=true;
+let W=1,H=1,dpr=1,last=0;
+const col={bg:'#fff',line:'#eee',lit:'#1240e0',ant:'#e6261f',litU:0};
+const scratch=new ImageData(CS,CS),spx=new Uint32Array(scratch.data.buffer);
+const sprite=document.createElement('canvas');sprite.width=sprite.height=160;
+
+/* infinite grid: sparse 64×64 chunks, created only where the ant has been */
+const key=(cx,cy)=>(cx+32768)*65536+(cy+32768);
+function getChunk(cx,cy){const k=key(cx,cy);let c=chunks.get(k);if(!c){const can=document.createElement('canvas');can.width=can.height=CS;c={cx,cy,cells:new Uint8Array(CS*CS),can,g:can.getContext('2d')};chunks.set(k,c)}return c}
+function at(px,py){const k=key(px>>6,py>>6);if(k!==curK){cur=getChunk(px>>6,py>>6);curK=k;dirty.add(cur)}return((py&63)<<6)|(px&63)}
+function fwd(){const i=at(x,y),c=cur.cells;if(c[i]===0){dir=(dir+1)&3;c[i]=1;lit++}else{dir=(dir+3)&3;c[i]=0;lit--}x+=DX[dir];y+=DY[dir];steps++;let g=0;if(x<minX){minX=x;g=1}else if(x>maxX){maxX=x;g=1}if(y<minY){minY=y;g=1}else if(y>maxY){maxY=y;g=1}if(g)bst.push([steps,minX,maxX,minY,maxY])}
+function back(){if(!steps)return false;x-=DX[dir];y-=DY[dir];const i=at(x,y),c=cur.cells;if(c[i]===1){c[i]=0;dir=(dir+3)&3;lit--}else{c[i]=1;dir=(dir+1)&3;lit++}steps--;if(bst[bst.length-1][0]>steps){bst.pop();[,minX,maxX,minY,maxY]=bst[bst.length-1]}return true}
+function run(n,r){if(r){for(let i=0;i<n;i++)if(!back()){setRun(false);break}}else for(let i=0;i<n;i++)fwd()}
+function stepOnce(r,dur){const fx=x,fy=y,fd=dir;if(r){if(!back())return false}else fwd();anim=dur>=.05&&!reduce?{fx,fy,fd,r,t0:performance.now(),dur:Math.min(dur,.6)*1000}:null;return true}
+function paint(c){const s=c.cells,L=col.litU;for(let i=0;i<4096;i++)spx[i]=s[i]?L:0;c.g.putImageData(scratch,0,0)}
+
+/* colours come from the CSS theme, so the canvas follows light and dark */
+function readColors(){const p=$('probe');const g=n=>{p.style.color=`var(--${n})`;const m=(getComputedStyle(p).color.match(/[\d.]+/g)||[0,0,0]).map(Number);return{r:m[0],g:m[1],b:m[2],s:`rgb(${m[0]},${m[1]},${m[2]})`}};
+  const li=g('lit');col.bg=g('bg').s;col.line=g('line').s;col.ant=g('ant').s;col.lit=li.s;col.litU=((255<<24)|(li.b<<16)|(li.g<<8)|li.r)>>>0;makeSprite();for(const c of chunks.values())dirty.add(c)}
+function makeSprite(){const g=sprite.getContext('2d');g.clearRect(0,0,160,160);g.lineCap=g.lineJoin='round';
+  const legs=[[80,70,56,60,44,42],[80,78,50,80,32,88],[80,86,58,102,46,126]];
+  const body=(w,c,o)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();for(const[a,b,cx,d,e,f]of legs)for(const m of[1,-1]){g.moveTo(80+(a-80)*m,b);g.lineTo(80+(cx-80)*m,d);g.lineTo(80+(e-80)*m,f)}
+    for(const m of[1,-1]){g.moveTo(80+6*m,36);g.quadraticCurveTo(80+12*m,18,80+26*m,14)}g.stroke();g.fillStyle=c;
+    g.beginPath();g.arc(80,46,15+o,0,7);g.fill();g.beginPath();g.ellipse(80,76,11+o,15+o,0,0,7);g.fill();g.beginPath();g.ellipse(80,114,19+o,26+o,0,0,7);g.fill()};
+  body(14,col.bg,4);body(6,col.ant,0);
+  g.fillStyle='rgba(255,255,255,.45)';g.beginPath();g.ellipse(73,104,5,9,-.3,0,7);g.fill();g.beginPath();g.arc(74,41,3.5,0,7);g.fill()}
+
+function resize(){W=Math.max(1,stage.clientWidth);H=Math.max(1,stage.clientHeight);dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+function follow(dt){const pad=3,bw=maxX-minX+1+pad*2,bh=maxY-minY+1+pad*2;const ts=Math.min(26,Math.max(.02,Math.min(W/bw,H/bh)));const k=reduce?1:1-Math.exp(-dt*5);
+  camX+=((minX+maxX+1)/2-camX)*k;camY+=((minY+maxY+1)/2-camY)*k;scale=Math.exp(Math.log(scale)+(Math.log(ts)-Math.log(scale))*k)}
+const ease=t=>t<.5?2*t*t:1-((-2*t+2)**2)/2;
+
+function draw(now){
+  for(const c of dirty)paint(c);dirty.clear();curK=NaN;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=col.bg;ctx.fillRect(0,0,W,H);
+  const s=scale,ox=W/2-camX*s,oy=H/2-camY*s,S=CS*s;
+  const vis=c=>{const x0=ox+c.cx*S,y0=oy+c.cy*S;return!(x0+S<0||y0+S<0||x0>W||y0>H)};
+  if(s>=4){ctx.fillStyle=col.lit;ctx.beginPath();
+    for(const c of chunks.values()){if(!vis(c))continue;const bx=c.cx*CS,by=c.cy*CS,cs=c.cells;
+      for(let j=0;j<CS;j++){const r=j<<6;let Y0=-1,Y1=0;for(let i=0;i<CS;i++){if(!cs[r|i])continue;if(Y0<0){Y0=Math.round(oy+(by+j)*s);Y1=Math.round(oy+(by+j+1)*s)}const X0=Math.round(ox+(bx+i)*s);ctx.rect(X0,Y0,Math.round(ox+(bx+i+1)*s)-X0,Y1-Y0)}}}
+    ctx.fill()}
+  else{ctx.imageSmoothingEnabled=s<1;for(const c of chunks.values()){if(!vis(c))continue;const x0=Math.round(ox+c.cx*S),y0=Math.round(oy+c.cy*S);ctx.drawImage(c.can,x0,y0,Math.max(1,Math.round(ox+c.cx*S+S)-x0),Math.max(1,Math.round(oy+c.cy*S+S)-y0))}}
+  if(showGrid&&s>=6){ctx.globalAlpha=Math.min(1,(s-5)/8);ctx.strokeStyle=col.line;ctx.lineWidth=1;ctx.beginPath();
+    for(let i=Math.floor(-ox/s),e=Math.ceil((W-ox)/s);i<=e;i++){const X=Math.round(ox+i*s)+.5;ctx.moveTo(X,0);ctx.lineTo(X,H)}
+    for(let j=Math.floor(-oy/s),e=Math.ceil((H-oy)/s);j<=e;j++){const Y=Math.round(oy+j*s)+.5;ctx.moveTo(0,Y);ctx.lineTo(W,Y)}
+    ctx.stroke();ctx.globalAlpha=1}
+  let ax=x+.5,ay=y+.5,ang=dir*90;
+  if(anim){const p=(now-anim.t0)/anim.dur;if(p>=1||p<0)anim=null;else{const sg=((dir-anim.fd+4)&3)===1?1:-1,fx=anim.fx+.5,fy=anim.fy+.5;
+    if(!anim.r){if(p<.35){ax=fx;ay=fy;ang=anim.fd*90+sg*90*ease(p/.35)}else{const q=ease((p-.35)/.65);ax=fx+(ax-fx)*q;ay=fy+(ay-fy)*q}}
+    else if(p<.65){const q=ease(p/.65);ax=fx+(ax-fx)*q;ay=fy+(ay-fy)*q;ang=anim.fd*90}else ang=anim.fd*90+sg*90*ease((p-.65)/.35)}}
+  const sx=ox+ax*s,sy=oy+ay*s;
+  if(s>=14){ctx.save();ctx.translate(sx,sy);ctx.rotate(ang*Math.PI/180);ctx.imageSmoothingEnabled=true;const z=s*1.15;ctx.drawImage(sprite,-z/2,-z/2,z,z);ctx.restore()}
+  else{ctx.globalAlpha=.4;ctx.strokeStyle=col.ant;ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,12,0,7);ctx.stroke();ctx.globalAlpha=1;
+    ctx.beginPath();ctx.arc(sx,sy,Math.max(3.5,s*.55),0,7);ctx.fillStyle=col.ant;ctx.fill();ctx.strokeStyle=col.bg;ctx.stroke()}
+}
+
+const E={};
+const put=(id,v)=>{const e=E[id]||(E[id]=$(id));if(e._v!==v){e._v=v;e.textContent=v}};
+let lastPh=-1;
+function ui(){put('n',fmt(steps));put('lit',fmt(lit));put('pos',`${x<0?'−'+-x:x}; ${y>0?'−'+y:-y}`);put('dir',DIRN[dir]);put('area',`${fmt(maxX-minX+1)} × ${fmt(maxY-minY+1)}`);
+  const m=steps<=10?0:Math.min(1,(Math.log10(steps)-1)/4);$('mk').style.left=`calc(${(m*100).toFixed(2)}% - 2px)`;
+  const ph=steps<500?0:steps<10000?1:2;if(ph!==lastPh){lastPh=ph;$('ph').textContent=PH[ph];for(let i=0;i<3;i++)$('f'+i).classList.toggle('on',i===ph)}}
+
+function frame(now){const dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(running){acc+=speed*dt;const n=Math.floor(acc);if(n>0){acc-=n;if(rev&&!steps)setRun(false);else if(n===1){if(!stepOnce(rev,1/speed))setRun(false)}else{anim=null;run(Math.min(n,500000),rev)}}}
+  if(autoFit)follow(dt);draw(now);ui();requestAnimationFrame(frame)}
+
+function setRun(v){if(v&&rev&&!steps)setRev(false);running=v;acc=0;$('play').setAttribute('aria-pressed',v);$('pt').textContent=v?'Pausar':steps?'Continuar':'Iniciar';$('pi').innerHTML=v?PAUSE:PLAY}
+function setRev(v){rev=v;acc=0;$('dF').setAttribute('aria-pressed',!v);$('dB').setAttribute('aria-pressed',v)}
+function setFit(v){autoFit=v;$('fit').checked=v}
+const spd=$('spd');
+function setSpeed(v,fromSlider){speed=Math.min(MAXS,Math.max(1,v));if(!fromSlider)spd.value=Math.round(Math.log10(speed)/Math.log10(MAXS)*1000);spd.style.setProperty('--p',spd.value/10+'%');
+  const r=speed<10?Math.round(speed*10)/10:Math.round(speed);$('sv').textContent=`${fmt(r)} ${r===1?'passo':'passos'}/s`;
+  for(const b of $('chips').children)b.setAttribute('aria-pressed',Math.abs(speed-b.dataset.s)/b.dataset.s<.02)}
+function goTo(n){n=Math.max(0,Math.min(MAXGO,Math.floor(n)||0));anim=null;if(n>steps)run(n-steps,false);else while(steps>n)back();setRun(running)}
+function reset(){chunks.clear();dirty.clear();cur=null;curK=NaN;x=y=dir=steps=lit=minX=maxX=minY=maxY=0;bst=[[0,0,0,0,0]];anim=null;acc=0;camX=camY=.5;scale=26;setFit(true);setRev(false);setRun(running)}
+function zoomAt(px,py,f){const ns=Math.min(80,Math.max(.02,scale*f));camX+=(px-W/2)/scale-(px-W/2)/ns;camY+=(py-H/2)/scale-(py-H/2)/ns;scale=ns}
+function manual(r){setRun(false);if(!stepOnce(r,.32)&&r)anim=null;setRun(false)}
+
+$('play').onclick=()=>setRun(!running);
+$('fw').onclick=()=>manual(false);
+$('bk').onclick=()=>manual(true);
+spd.oninput=()=>setSpeed(10**(spd.value/1000*Math.log10(MAXS)),true);
+for(const b of $('chips').children)b.onclick=()=>setSpeed(+b.dataset.s);
+$('dF').onclick=()=>setRev(false);
+$('dB').onclick=()=>setRev(true);
+$('go').onclick=()=>goTo(+$('goto').value);
+$('goto').onkeydown=e=>{if(e.key==='Enter')goTo(+$('goto').value)};
+$('rst').onclick=reset;
+$('fit').onchange=e=>setFit(e.target.checked);
+$('grd').onchange=e=>{showGrid=e.target.checked};
+$('zin').onclick=()=>{zoomAt(W/2,H/2,1.6);setFit(false)};
+$('zout').onclick=()=>{zoomAt(W/2,H/2,1/1.6);setFit(false)};
+$('zfit').onclick=()=>setFit(true);
+$('zant').onclick=()=>{camX=x+.5;camY=y+.5;if(scale<12)scale=18;setFit(false)};
+
+const pts=new Map();
+const loc=e=>{const r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,loc(e));stage.classList.add('drag')});
+stage.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const q=loc(e);
+  if(pts.size===1){camX-=(q.x-p.x)/scale;camY-=(q.y-p.y)/scale}
+  else if(pts.size===2){const o=[...pts.entries()].find(([k])=>k!==e.pointerId)[1];const d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(q.x-o.x,q.y-o.y);
+    const mx=(q.x+o.x)/2,my=(q.y+o.y)/2;camX-=(q.x-p.x)/2/scale;camY-=(q.y-p.y)/2/scale;if(d0>0)zoomAt(mx,my,d1/d0)}
+  pts.set(e.pointerId,q);setFit(false)});
+const up=e=>{pts.delete(e.pointerId);if(!pts.size)stage.classList.remove('drag')};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();const q=loc(e);zoomAt(q.x,q.y,Math.exp(-e.deltaY*(e.deltaMode?.05:.0015)));setFit(false)},{passive:false});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key===' '){if(e.target.closest('button'))return;e.preventDefault();setRun(!running)}
+  else if(e.key==='ArrowRight'){e.preventDefault();manual(false)}
+  else if(e.key==='ArrowLeft'){e.preventDefault();manual(true)}
+  else if(e.key==='+'||e.key==='='){zoomAt(W/2,H/2,1.4);setFit(false)}
+  else if(e.key==='-'||e.key==='_'){zoomAt(W/2,H/2,1/1.4);setFit(false)}
+  else if(e.key==='f'||e.key==='F')setFit(true)});
+
+const ro=new ResizeObserver(resize);ro.observe(stage);
+const mo=new MutationObserver(readColors);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+resize();readColors();
+window.claude?.hot?.snapshot?.(()=>({steps,speed,running,rev,autoFit,showGrid}));
+function start(d){d=d||{};setSpeed(d.speed||100);if(d.steps)goTo(d.steps);if(d.rev)setRev(true);if(d.autoFit===false)setFit(false);if(d.showGrid===false){showGrid=false;$('grd').checked=false}
+  setRun(d.running??!reduce);requestAnimationFrame(t=>{last=t;frame(t)})}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
